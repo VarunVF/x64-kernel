@@ -17,6 +17,8 @@
 #define HEAP_EXPAND_PAGES 2
 #define ALIGNMENT 16
 #define MIN_NODE_SIZE ALIGNMENT
+#define HEAP_UNINIT_PATTERN 0xCD
+#define HEAP_FREED_PATTERN 0xDD
 
 extern volatile struct limine_executable_file_request executable_file_request;
 extern volatile struct limine_executable_address_request executable_address_request;
@@ -87,6 +89,13 @@ void kmalloc_print_debug(const struct kprint_sink* sink) {
     kfprintf(sink, "End of heap contents.\n");
 }
 
+static void* heap_poison(void* ptr, size_t size, uint8_t pattern) {
+    for (size_t i = 0; i < size; i++)
+        ((uint8_t*)ptr)[i] = pattern;
+    
+    return ptr;
+}
+
 void* kmalloc(size_t size) {
     KASSERT_MSG(heap_start != NULL && heap_limit != 0, "Heap was not initialised");
 
@@ -118,7 +127,8 @@ void* kmalloc(size_t size) {
             }
 
             current->is_used = true;
-            return (uint8_t*)current + sizeof(struct heap_node);
+            void* ptr = (uint8_t*)current + sizeof(struct heap_node);
+            return heap_poison(ptr, current->size, HEAP_UNINIT_PATTERN);
         }
 
         last = current;
@@ -183,9 +193,11 @@ void kfree(void* ptr) {
 
     uint8_t* node_byte_ptr = (uint8_t*)ptr - sizeof(struct heap_node);
     struct heap_node* node = (struct heap_node*)node_byte_ptr;
-
+    
     KASSERT_MSG(node->is_used, "Possible double free detected");
     node->is_used = false;
+    
+    heap_poison(ptr, node->size, HEAP_FREED_PATTERN);
 
     heap_merge_with_next(node);
     if (node->prev != NULL && !node->prev->is_used) {
