@@ -369,15 +369,21 @@ void vmm_free(void* addr) {
     if (current == vm_objs)
         vm_objs = current->next;  // Removing first node
     else
-        prev->next = current->next;  // Removing middle node
+        prev->next = current->next;  // Removing middle node / last node
     current->next = NULL;
-    kfree(current);
 
-    if (!(current->vm_flags & VM_FLAG_MMIO)) {
-        phys_addr phys_base = vmm_find_phys(pml4_virt, current->base);
-        pmm_free(phys_base, current->length / VMM_PAGE_SIZE);
-    }
+    // Lookup page tables first for the phys address
+    phys_addr phys_base = 0;
+    if (!(current->vm_flags & VM_FLAG_MMIO))
+        phys_base = vmm_find_phys(pml4_virt, current->base);
+    
+    // Unmap and flush TLB now to avoid buggy accesses
     vmm_unmap_pages(pml4_virt, current->length / VMM_PAGE_SIZE, current->base);
+    
+    pmm_free(phys_base, current->length / VMM_PAGE_SIZE);
+
+    // Free the VM node heap allocation last, previous steps need it
+    kfree(current);
 }
 
 void vm_flags_to_str(uint64_t vm_flags, char* output) {
