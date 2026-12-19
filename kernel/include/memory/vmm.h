@@ -41,20 +41,21 @@ void vmm_map_page(void* root, virt_addr virt, phys_addr phys, uint64_t vm_flags)
 // Map multiple pages of physical memory to virtual memory
 void vmm_map_pages(void* root, size_t pages, virt_addr virt, phys_addr phys, uint64_t vm_flags);
 
-// Unmap a page from virtual memory
+// Unmap a page from virtual memory and flush it in the address-translation cache
 void vmm_unmap_page(void* root, virt_addr virt);
 
-// Unmap multiple pages from virtual memory
+// Unmap multiple pages from virtual memory and flush them in the address-translation cache
 void vmm_unmap_pages(void* root, size_t pages, virt_addr virt);
 
 // Walk the page tables to find the mapped physical address
 phys_addr vmm_find_phys(void* root, virt_addr virt);
 
-// Find and create a region of virtual memory
-void* vmm_alloc(size_t length, uint64_t vm_flags, void* arg);
-
 // Free a region of virtual memory
 void vmm_free(void* addr);
+
+// Find and create a region of virtual memory
+void* vmm_alloc(size_t length, uint64_t vm_flags, void* arg)
+__attribute__((malloc(vmm_free, 1)));
 
 void vmm_print_debug(const struct kprint_sink* sink);
 
